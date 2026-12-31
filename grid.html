@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notion D-Day Grid Widget</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <style>
+    :root {
+      --card-bg: #ffffff;
+      --card-text: #1c1c1e;
+      --card-subtext: #8e8e93;
+      --card-border: rgba(0, 0, 0, 0.08);
+      --page-bg: #ffffff;
+      --panel-bg: #ffffff;
+      --panel-border: #e5e5ea;
+      --input-bg: #f2f2f7;
+      --hover-bar-bg: rgba(55, 53, 47, 0.06);
+      --hover-bar-hover: rgba(55, 53, 47, 0.12);
+      --hover-bar-border: rgba(55, 53, 47, 0.14);
+      --hover-bar-text: #787774;
+      --shadow: 0 8px 22px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(0, 0, 0, 0.05);
+    }
+
+    [data-theme="dark"] {
+      --card-bg: #232326;
+      --card-text: #f5f5f7;
+      --card-subtext: #98989d;
+      --card-border: rgba(255, 255, 255, 0.1);
+      --page-bg: #191919;
+      --panel-bg: #232326;
+      --panel-border: #38383a;
+      --input-bg: #2c2c2e;
+      --hover-bar-bg: rgba(255, 255, 255, 0.07);
+      --hover-bar-hover: rgba(255, 255, 255, 0.14);
+      --hover-bar-border: rgba(255, 255, 255, 0.14);
+      --hover-bar-text: #98989d;
+      --shadow: 0 10px 26px rgba(0, 0, 0, 0.4), 0 3px 8px rgba(0, 0, 0, 0.28);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      [data-theme="auto"] {
+        --card-bg: #232326;
+        --card-text: #f5f5f7;
+        --card-subtext: #98989d;
+        --card-border: rgba(255, 255, 255, 0.1);
+        --page-bg: #191919;
+        --panel-bg: #232326;
+        --panel-border: #38383a;
+        --input-bg: #2c2c2e;
+        --hover-bar-bg: rgba(255, 255, 255, 0.07);
+        --hover-bar-hover: rgba(255, 255, 255, 0.14);
+        --hover-bar-border: rgba(255, 255, 255, 0.14);
+        --hover-bar-text: #98989d;
+        --shadow: 0 10px 26px rgba(0, 0, 0, 0.4), 0 3px 8px rgba(0, 0, 0, 0.28);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background-color: var(--page-bg);
+      color: var(--card-text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .board-shell {
+      position: relative;
+      width: 100%;
+      min-height: 100vh;
+      padding: 12px 26px 26px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+      gap: clamp(8px, 1.5vw, 14px);
+      width: 100%;
+      align-items: stretch;
+    }
+
+    /* Individual cell container for container-query scaling */
+    .grid-cell {
+      container-type: inline-size;
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+    }
+
+    .calendar-icon {
+      --accent: #ff3b30;
+      --accent-dark: #e02e24;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: 220px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: clamp(14px, 18cqw, 30px);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      position: relative;
+    }
+
+    .calendar-icon:hover {
+      transform: translateY(-2px);
+    }
+
+    .calendar-icon.is-empty {
+      background: transparent;
+      border: 1.5px dashed var(--hover-bar-border);
+      box-shadow: none;
+      align-items: center;
+      justify-content: center;
+      color: var(--card-subtext);
+      gap: 4px;
+    }
+
+    .calendar-icon.is-empty:hover {
+      background: var(--hover-bar-bg);
+    }
+
+    .empty-plus {
+      font-size: clamp(18px, 16cqw, 28px);
+      font-weight: 400;
+      line-height: 1;
+    }
+
+    .empty-label {
+      font-size: clamp(10px, 7.5cqw, 12px);
+      font-weight: 500;
+    }
+
+    .cal-header {
+      min-height: 29%;
+      background: linear-gradient(180deg, var(--accent) 0%, var(--accent-dark) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(4px, 4cqw, 8px) clamp(6px, 5cqw, 14px);
+      box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+    }
+
+    .cal-title {
+      color: #ffffff;
+      font-size: clamp(9.5px, 9cqw, 15px);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      text-align: center;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+    }
+
+    .cal-title.is-multiline {
+      font-size: clamp(9px, 7.8cqw, 13px);
+    }
+
+    .cal-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(3px, 3cqw, 6px) clamp(4px, 4cqw, 10px) clamp(4px, 4cqw, 10px);
+      gap: clamp(2px, 2cqw, 4px);
+    }
+
+    .cal-dday {
+      font-size: clamp(18px, 25cqw, 50px);
+      font-weight: 800;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      color: var(--card-text);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .cal-dday.is-today {
+      font-size: clamp(15px, 20cqw, 38px);
+      color: var(--accent);
+    }
+
+    .cal-dday.is-long {
+      font-size: clamp(15px, 20.5cqw, 40px);
+    }
+
+    .cal-date {
+      font-size: clamp(8.5px, 7.2cqw, 12px);
+      font-weight: 600;
+      color: var(--card-subtext);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    /* ================= NOTION-STYLE + BARS ================= */
+    .add-zone-right {
+      position: fixed;
+      top: 12px;
+      right: 4px;
+      bottom: 26px;
+      width: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    .add-zone-bottom {
+      position: fixed;
+      left: 12px;
+      right: 26px;
+      bottom: 4px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    .add-bar {
+      border: 1px solid var(--hover-bar-border);
+      background: var(--hover-bar-bg);
+      color: var(--hover-bar-text);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1;
+      cursor: pointer;
+      opacity: 0;
+      transform: scale(0.96);
+      transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.15s ease;
+    }
+
+    .add-bar-right {
+      width: 18px;
+      height: 100%;
+    }
+
+    .add-bar-bottom {
+      width: 100%;
+      height: 18px;
+    }
+
+    .add-zone-right:hover .add-bar,
+    .add-zone-bottom:hover .add-bar,
+    .add-bar:focus-visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .add-bar:hover {
+      background: var(--hover-bar-hover);
+    }
+
+    /* Floating top-right toolbar (visible on hover) */
+    .floating-tools {
+      position: fixed;
+      top: 8px;
+      right: 28px;
+      display: flex;
+      gap: 6px;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      z-index: 30;
+    }
+
+    .board-shell:hover .floating-tools,
+    .floating-tools:focus-within {
+      opacity: 1;
+    }
+
+    .tool-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      color: var(--card-subtext);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .tool-pill:hover {
+      color: var(--card-text);
+    }
+
+    /* ================= EDIT MODAL ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--card-subtext);
+    }
+
+    .field input[type="text"],
+    .field input[type="date"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--panel-border);
+      background: var(--input-bg);
+      color: var(--card-text);
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    .color-row {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .color-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+    }
+
+    .color-dot.active {
+      outline: 2px solid var(--card-text);
+      outline-offset: 2px;
+    }
+
+    .color-picker-wrap {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: conic-gradient(#ff3b30, #ff9500, #ffcc00, #34c759, #007aff, #af52de, #ff2d55, #ff3b30);
+      cursor: pointer;
+    }
+
+    .color-picker-wrap.active {
+      outline: 2px solid var(--card-text);
+      outline-offset: 2px;
+    }
+
+    .color-picker-wrap input[type="color"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--panel-border);
+      background: var(--input-bg);
+      color: var(--card-text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: #007aff;
+      border-color: #007aff;
+      color: #ffffff;
+    }
+
+    .btn-danger {
+      color: #ff3b30;
+    }
+  </style>
+</head>
+<body data-theme="auto">
+  <div class="board-shell">
+    <div class="floating-tools">
+      <button id="trimBtn" class="tool-pill" type="button" title="행/열 축소">행/열 -1</button>
+      <button id="copyGridUrlBtn" class="tool-pill" type="button">현재 그리드 URL 복사</button>
+    </div>
+
+    <div id="boardGrid" class="board-grid"></div>
+
+    <div class="add-zone-right" title="오른쪽에 열 추가">
+      <button id="addColBtn" class="add-bar add-bar-right" type="button" aria-label="열 추가">+</button>
+    </div>
+    <div class="add-zone-bottom" title="아래쪽에 행 추가">
+      <button id="addRowBtn" class="add-bar add-bar-bottom" type="button" aria-label="행 추가">+</button>
+    </div>
+  </div>
+
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-title">일정 위젯 설정</div>
+      <div class="field">
+        <label for="mTitle">일정 제목</label>
+        <input id="mTitle" type="text" maxlength="32" placeholder="예: 취업규칙 개정" />
+      </div>
+      <div class="field">
+        <label for="mDate">목표 날짜</label>
+        <input id="mDate" type="date" />
+      </div>
+      <div class="field">
+        <label>포인트 컬러</label>
+        <div class="color-row" id="mColorGroup">
+          <button type="button" class="color-dot" data-color="#ff3b30" style="background:#ff3b30"></button>
+          <button type="button" class="color-dot" data-color="#ff6b6b" style="background:#ff6b6b"></button>
+          <button type="button" class="color-dot" data-color="#ff9500" style="background:#ff9500"></button>
+          <button type="button" class="color-dot" data-color="#eab308" style="background:#eab308"></button>
+          <button type="button" class="color-dot" data-color="#34c759" style="background:#34c759"></button>
+          <button type="button" class="color-dot" data-color="#14b8a6" style="background:#14b8a6"></button>
+          <button type="button" class="color-dot" data-color="#007aff" style="background:#007aff"></button>
+          <button type="button" class="color-dot" data-color="#5856d6" style="background:#5856d6"></button>
+          <button type="button" class="color-dot" data-color="#af52de" style="background:#af52de"></button>
+          <button type="button" class="color-dot" data-color="#ff2d55" style="background:#ff2d55"></button>
+          <button type="button" class="color-dot" data-color="#8e6e53" style="background:#8e6e53"></button>
+          <button type="button" class="color-dot" data-color="#2c2c2e" style="background:#2c2c2e"></button>
+          <label class="color-picker-wrap" id="mCustomWrap">
+            <input id="mCustomColor" type="color" value="#ff3b30" />
+          </label>
+        </div>
+      </div>
+      <label class="toggle-row">
+        <span>기념일 모드 (당일을 1일로 계산)</span>
+        <input id="mAnniv" type="checkbox" />
+      </label>
+      <div class="modal-actions">
+        <button id="mClear" class="btn btn-danger" type="button">비우기</button>
+        <button id="mCancel" class="btn" type="button">취소</button>
+        <button id="mSave" class="btn btn-primary" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const theme = ["auto", "light", "dark"].includes(params.get("theme")) ? params.get("theme") : "auto";
+      document.documentElement.setAttribute("data-theme", theme);
+      document.body.setAttribute("data-theme", theme);
+
+      const STORAGE_KEY = "notion_dday_grid_v1:" + (params.get("id") || "default");
+      const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+      function getDefaultDate(offsetDays = 30) {
+        const d = new Date();
+        d.setDate(d.getDate() + offsetDays);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
+
+      function loadInitialState() {
+        const urlCols = parseInt(params.get("cols"), 10);
+        const urlRows = parseInt(params.get("rows"), 10);
+        const urlItems = params.get("items");
+
+        if (urlItems) {
+          try {
+            const parsed = JSON.parse(urlItems);
+            return {
+              cols: Number.isFinite(urlCols) && urlCols > 0 ? urlCols : 1,
+              rows: Number.isFinite(urlRows) && urlRows > 0 ? urlRows : 1,
+              items: Array.isArray(parsed) ? parsed : []
+            };
+          } catch {}
+        }
+
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.cols && parsed.rows && Array.isArray(parsed.items)) {
+              return parsed;
+            }
+          }
+        } catch {}
+
+        return {
+          cols: Number.isFinite(urlCols) && urlCols > 0 ? urlCols : 1,
+          rows: Number.isFinite(urlRows) && urlRows > 0 ? urlRows : 1,
+          items: [{ title: "D-DAY", date: getDefaultDate(30), color: "#ff3b30", anniv: false }]
+        };
+      }
+
+      let state = loadInitialState();
+      let editingIndex = -1;
+      let modalColor = "#ff3b30";
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {}
+      }
+
+      function darkenHex(hex, amount = 18) {
+        const clean = (hex || "#ff3b30").replace("#", "");
+        if (clean.length !== 6) return hex;
+        const num = parseInt(clean, 16);
+        const r = Math.max(0, (num >> 16) - amount);
+        const g = Math.max(0, ((num >> 8) & 0x00ff) - amount);
+        const b = Math.max(0, (num & 0x0000ff) - amount);
+        return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+      }
+
+      function parseLocalDate(str) {
+        const parts = (str || "").split("-").map(Number);
+        if (parts.length !== 3 || parts.some(isNaN)) return null;
+        return new Date(parts[0], parts[1] - 1, parts[2]);
+      }
+
+      function formatDday(targetDate, isAnniv) {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diffDays = Math.round((targetDate - today) / 86400000);
+        if (isAnniv && diffDays <= 0) {
+          return { text: `${Math.abs(diffDays) + 1}일`, isToday: diffDays === 0 };
+        }
+        if (diffDays === 0) return { text: "D-DAY", isToday: true };
+        if (diffDays > 0) return { text: `D-${diffDays}`, isToday: false };
+        return { text: `D+${Math.abs(diffDays)}`, isToday: false };
+      }
+
+      const elGrid = document.getElementById("boardGrid");
+      const elModal = document.getElementById("editModal");
+      const elMTitle = document.getElementById("mTitle");
+      const elMDate = document.getElementById("mDate");
+      const elMAnniv = document.getElementById("mAnniv");
+      const elMCustomWrap = document.getElementById("mCustomWrap");
+      const elMCustomColor = document.getElementById("mCustomColor");
+
+      function syncModalColors() {
+        let matched = false;
+        document.querySelectorAll("#mColorGroup .color-dot").forEach((dot) => {
+          const isMatch = dot.dataset.color.toLowerCase() === modalColor.toLowerCase();
+          dot.classList.toggle("active", isMatch);
+          if (isMatch) matched = true;
+        });
+        elMCustomWrap.classList.toggle("active", !matched);
+      }
+
+      function openModal(index) {
+        editingIndex = index;
+        const item = state.items[index] || { title: "", date: getDefaultDate(30), color: "#ff3b30", anniv: false };
+        elMTitle.value = item.title || "";
+        elMDate.value = item.date || getDefaultDate(30);
+        elMAnniv.checked = Boolean(item.anniv);
+        modalColor = item.color || "#ff3b30";
+        elMCustomColor.value = modalColor;
+        syncModalColors();
+        elModal.classList.add("open");
+        elMTitle.focus();
+      }
+
+      function closeModal() {
+        elModal.classList.remove("open");
+        editingIndex = -1;
+      }
+
+      function renderGrid() {
+        elGrid.style.setProperty("--cols", state.cols);
+        const total = state.cols * state.rows;
+        elGrid.innerHTML = "";
+
+        for (let i = 0; i < total; i++) {
+          const cell = document.createElement("div");
+          cell.className = "grid-cell";
+
+          const item = state.items[i];
+          const card = document.createElement("div");
+
+          if (!item || !item.date) {
+            card.className = "calendar-icon is-empty";
+            card.innerHTML = `<span class="empty-plus">+</span><span class="empty-label">일정 추가</span>`;
+          } else {
+            const accent = item.color || "#ff3b30";
+            card.className = "calendar-icon";
+            card.style.setProperty("--accent", accent);
+            card.style.setProperty("--accent-dark", darkenHex(accent));
+
+            const titleText = (item.title || "D-DAY").trim();
+            const target = parseLocalDate(item.date);
+            let ddayHtml = `<div class="cal-dday">D-?</div>`;
+            let dateText = item.date;
+
+            if (target) {
+              const res = formatDday(target, item.anniv);
+              const cls = res.isToday ? "is-today" : (res.text.length >= 5 ? "is-long" : "");
+              ddayHtml = `<div class="cal-dday ${cls}">${res.text}</div>`;
+              dateText = `${target.getFullYear()}.${String(target.getMonth() + 1).padStart(2, "0")}.${String(target.getDate()).padStart(2, "0")} (${WEEKDAYS[target.getDay()]})`;
+            }
+
+            const titleCls = titleText.length > 10 ? "cal-title is-multiline" : "cal-title";
+            card.innerHTML = `
+              <div class="cal-header"><div class="${titleCls}">${titleText.replace(/</g, "&lt;")}</div></div>
+              <div class="cal-body">${ddayHtml}<div class="cal-date">${dateText}</div></div>
+            `;
+          }
+
+          card.addEventListener("click", () => openModal(i));
+          cell.appendChild(card);
+          elGrid.appendChild(cell);
+        }
+      }
+
+      document.getElementById("addColBtn").addEventListener("click", () => {
+        if (state.cols < 10) {
+          state.cols += 1;
+          saveState();
+          renderGrid();
+        }
+      });
+
+      document.getElementById("addRowBtn").addEventListener("click", () => {
+        if (state.rows < 10) {
+          state.rows += 1;
+          saveState();
+          renderGrid();
+        }
+      });
+
+      document.getElementById("trimBtn").addEventListener("click", () => {
+        if (state.cols > 1 && state.rows > 1) {
+          state.rows -= 1;
+        } else if (state.cols > 1) {
+          state.cols -= 1;
+        } else if (state.rows > 1) {
+          state.rows -= 1;
+        }
+        saveState();
+        renderGrid();
+      });
+
+      document.getElementById("copyGridUrlBtn").addEventListener("click", async () => {
+        const q = new URLSearchParams({
+          cols: String(state.cols),
+          rows: String(state.rows),
+          theme,
+          items: JSON.stringify(state.items.slice(0, state.cols * state.rows))
+        });
+        const base = `${window.location.origin}${window.location.pathname}`;
+        const url = `${base}?${q.toString()}`;
+        try {
+          await navigator.clipboard.writeText(url);
+          const btn = document.getElementById("copyGridUrlBtn");
+          btn.textContent = "복사 완료!";
+          setTimeout(() => { btn.textContent = "현재 그리드 URL 복사"; }, 1800);
+        } catch {
+          window.prompt("아래 URL을 복사하세요:", url);
+        }
+      });
+
+      document.querySelectorAll("#mColorGroup .color-dot").forEach((dot) => {
+        dot.addEventListener("click", () => {
+          modalColor = dot.dataset.color;
+          elMCustomColor.value = modalColor;
+          syncModalColors();
+        });
+      });
+
+      elMCustomColor.addEventListener("input", (e) => {
+        modalColor = e.target.value;
+        syncModalColors();
+      });
+
+      document.getElementById("mSave").addEventListener("click", () => {
+        if (editingIndex < 0) return;
+        state.items[editingIndex] = {
+          title: elMTitle.value.trim() || "D-DAY",
+          date: elMDate.value || getDefaultDate(30),
+          color: modalColor,
+          anniv: elMAnniv.checked
+        };
+        saveState();
+        renderGrid();
+        closeModal();
+      });
+
+      document.getElementById("mClear").addEventListener("click", () => {
+        if (editingIndex < 0) return;
+        state.items[editingIndex] = null;
+        saveState();
+        renderGrid();
+        closeModal();
+      });
+
+      document.getElementById("mCancel").addEventListener("click", closeModal);
+      elModal.addEventListener("click", (e) => {
+        if (e.target === elModal) closeModal();
+      });
+
+      renderGrid();
+      setInterval(renderGrid, 60000);
+    })();
+  </script>
+</body>
+</html>
