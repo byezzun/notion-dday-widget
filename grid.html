@@ -88,6 +88,7 @@
     .board-grid {
       display: grid;
       grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+      grid-auto-rows: 1fr;
       gap: clamp(8px, 1.5vw, 14px);
       width: 100%;
       align-items: stretch;
@@ -100,12 +101,15 @@
       display: flex;
       align-items: stretch;
       justify-content: center;
+      min-width: 0;
+      height: 100%;
     }
 
     .calendar-icon {
       --accent: #ff3b30;
       --accent-dark: #e02e24;
       width: 100%;
+      height: 100%;
       aspect-ratio: 1 / 1;
       max-height: 220px;
       background: var(--card-bg);
@@ -151,12 +155,15 @@
     }
 
     .cal-header {
-      min-height: 29%;
+      height: 32%;
+      min-height: 32%;
+      max-height: 32%;
+      flex-shrink: 0;
       background: linear-gradient(180deg, var(--accent) 0%, var(--accent-dark) 100%);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: clamp(4px, 4cqw, 8px) clamp(6px, 5cqw, 14px);
+      padding: clamp(3px, 3cqw, 6px) clamp(6px, 5cqw, 14px);
       box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
     }
 
