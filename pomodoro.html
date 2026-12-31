@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notion Pomodoro Widget</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <style>
+    :root {
+      --focus-accent: #ff3b30;
+      --focus-glow: rgba(255, 59, 48, 0.28);
+      --rest-accent: #34c759;
+      --rest-glow: rgba(52, 199, 89, 0.28);
+      --accent: var(--focus-accent);
+      --glow: var(--focus-glow);
+      --card-bg: #ffffff;
+      --card-text: #1c1c1e;
+      --card-subtext: #8e8e93;
+      --card-border: rgba(0, 0, 0, 0.08);
+      --track-color: rgba(0, 0, 0, 0.07);
+      --page-bg: #ffffff;
+      --pill-bg: #f2f2f7;
+      --shadow: 0 12px 30px rgba(0, 0, 0, 0.08), 0 3px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    [data-theme="dark"] {
+      --card-bg: #232326;
+      --card-text: #f5f5f7;
+      --card-subtext: #98989d;
+      --card-border: rgba(255, 255, 255, 0.1);
+      --track-color: rgba(255, 255, 255, 0.1);
+      --page-bg: #191919;
+      --pill-bg: #2c2c2e;
+      --shadow: 0 14px 34px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.3);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      [data-theme="auto"] {
+        --card-bg: #232326;
+        --card-text: #f5f5f7;
+        --card-subtext: #98989d;
+        --card-border: rgba(255, 255, 255, 0.1);
+        --track-color: rgba(255, 255, 255, 0.1);
+        --page-bg: #191919;
+        --pill-bg: #2c2c2e;
+        --shadow: 0 14px 34px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.3);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      background-color: var(--page-bg);
+      color: var(--card-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .pomo-card {
+      width: min(100%, 310px);
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      padding: 18px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s ease;
+    }
+
+    .pomo-card.is-rest {
+      --accent: var(--rest-accent);
+      --glow: var(--rest-glow);
+    }
+
+    /* Subtle top ambient glow when running */
+    .pomo-card::before {
+      content: "";
+      position: absolute;
+      top: -60px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 220px;
+      height: 120px;
+      background: radial-gradient(circle, var(--glow) 0%, transparent 70%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+
+    .pomo-card.is-running::before {
+      opacity: 1;
+      animation: ambientPulse 2.8s ease-in-out infinite;
+    }
+
+    @keyframes ambientPulse {
+      0%, 100% { transform: translateX(-50%) scale(0.95); opacity: 0.7; }
+      50% { transform: translateX(-50%) scale(1.1); opacity: 1; }
+    }
+
+    /* Top bar: Mode Switcher + Sound/Chart toggles */
+    .top-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 2;
+    }
+
+    .mode-switch {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--pill-bg);
+      padding: 3px;
+      border-radius: 999px;
+      width: 132px;
+    }
+
+    .mode-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: calc(50% - 3px);
+      height: calc(100% - 6px);
+      background: var(--card-bg);
+      border-radius: 999px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+      transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .pomo-card.is-rest .mode-thumb {
+      transform: translateX(100%);
+    }
+
+    .mode-btn {
+      position: relative;
+      z-index: 1;
+      border: none;
+      background: transparent;
+      color: var(--card-subtext);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 0;
+      cursor: pointer;
+      transition: color 0.2s ease;
+    }
+
+    .mode-btn.active {
+      color: var(--accent);
+    }
+
+    .icon-actions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: var(--pill-bg);
+      color: var(--card-subtext);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      color: var(--card-text);
+      transform: scale(1.08);
+    }
+
+    .icon-btn.active {
+      color: var(--accent);
+    }
+
+    /* Dial Container */
+    .dial-wrap {
+      position: relative;
+      width: 192px;
+      height: 192px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+
+    .dial-svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+
+    .dial-track {
+      fill: none;
+      stroke: var(--track-color);
+      stroke-width: 10;
+    }
+
+    .dial-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 10;
+      stroke-linecap: round;
+      transition: stroke 0.35s ease;
+    }
+
+    .pomo-card.is-running .dial-progress {
+      filter: drop-shadow(0 0 6px var(--glow));
+    }
+
+    .dial-dot {
+      fill: #ffffff;
+      stroke: var(--accent);
+      stroke-width: 3.5;
+      transition: stroke 0.35s ease, r 0.2s ease;
+    }
+
+    .pomo-card.is-running .dial-dot {
+      animation: dotBeat 1.4s ease-in-out infinite;
+    }
+
+    @keyframes dotBeat {
+      0%, 100% { r: 5.5; }
+      50% { r: 7; }
+    }
+
+    .dial-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .status-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+
+    .digits {
+      font-size: 40px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .digits:hover {
+      transform: scale(1.04);
+    }
+
+    .digits.tick-pop {
+      animation: digitPop 0.22s ease;
+    }
+
+    @keyframes digitPop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.035); }
+      100% { transform: scale(1); }
+    }
+
+    .pct-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--card-subtext);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Controls */
+    .controls-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      z-index: 2;
+    }
+
+    .main-btn {
+      flex: 1;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 4px 12px var(--glow);
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease, opacity 0.15s ease;
+    }
+
+    .main-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .main-btn:active {
+      transform: scale(0.96);
+    }
+
+    .sub-btn {
+      width: 38px;
+      height: 38px;
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      background: var(--pill-bg);
+      color: var(--card-text);
+      font-size: 15px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .sub-btn:hover {
+      transform: rotate(-20deg) scale(1.05);
+    }
+
+    /* Preset pills */
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      z-index: 2;
+    }
+
+    .preset-pill {
+      border: none;
+      background: var(--pill-bg);
+      color: var(--card-subtext);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-pill.active,
+    .preset-pill:hover {
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+
+    /* Last 5 Days Chart Drawer */
+    .chart-panel {
+      width: 100%;
+      border-top: 1px solid var(--card-border);
+      padding-top: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 2;
+    }
+
+    .chart-panel.open {
+      display: flex;
+      animation: fadeSlide 0.24s ease;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--card-subtext);
+    }
+
+    .chart-head strong {
+      color: var(--card-text);
+    }
+
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      height: 54px;
+      align-items: end;
+    }
+
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .bar-track {
+      width: 100%;
+      max-width: 18px;
+      height: 36px;
+      background: var(--pill-bg);
+      border-radius: 6px;
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      width: 100%;
+      background: var(--accent);
+      border-radius: 6px;
+      transition: height 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .bar-day {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--card-subtext);
+    }
+
+    /* Confetti burst layer */
+    .confetti-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    .spark {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      animation: sparkFly 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes sparkFly {
+      0% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+      100% { transform: translate(var(--tx), var(--ty)) scale(0.2) rotate(260deg); opacity: 0; }
+    }
+  </style>
+</head>
+<body data-theme="auto">
+  <div id="pomoCard" class="pomo-card">
+    <div id="confettiLayer" class="confetti-layer"></div>
+
+    <div class="top-bar">
+      <div class="mode-switch">
+        <div class="mode-thumb"></div>
+        <button id="btnFocus" class="mode-btn active" type="button">FOCUS</button>
+        <button id="btnRest" class="mode-btn" type="button">REST</button>
+      </div>
+      <div class="icon-actions">
+        <button id="btnSound" class="icon-btn active" type="button" title="알림음 켜기/끄기">🔔</button>
+        <button id="btnChart" class="icon-btn" type="button" title="최근 5일 집중 기록">📊</button>
+      </div>
+    </div>
+
+    <div class="dial-wrap">
+      <svg class="dial-svg" viewBox="0 0 180 180">
+        <g id="tickGroup"></g>
+        <circle class="dial-track" cx="90" cy="90" r="72"></circle>
+        <circle id="dialProgress" class="dial-progress" cx="90" cy="90" r="72"></circle>
+        <circle id="dialDot" class="dial-dot" cx="162" cy="90" r="5.5"></circle>
+      </svg>
+      <div class="dial-center">
+        <div id="statusBadge" class="status-badge">READY</div>
+        <div id="digits" class="digits" title="클릭해서 시간 직접 입력">25:00</div>
+        <div id="pctLabel" class="pct-label">0%</div>
+      </div>
+    </div>
+
+    <div class="preset-row" id="presetRow">
+      <button class="preset-pill" data-min="15" type="button">15분</button>
+      <button class="preset-pill active" data-min="25" type="button">25분</button>
+      <button class="preset-pill" data-min="50" type="button">50분</button>
+    </div>
+
+    <div class="controls-row">
+      <button id="btnMain" class="main-btn" type="button">START</button>
+      <button id="btnReset" class="sub-btn" type="button" title="초기화">↺</button>
+    </div>
+
+    <div id="chartPanel" class="chart-panel">
+      <div class="chart-head">
+        <span>Last 5 Days</span>
+        <span>Today: <strong id="todayTotal">0m</strong></span>
+      </div>
+      <div id="bars" class="bars"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const theme = ["auto", "light", "dark"].includes(params.get("theme")) ? params.get("theme") : "auto";
+      document.documentElement.setAttribute("data-theme", theme);
+      document.body.setAttribute("data-theme", theme);
+
+      const RADIUS = 72;
+      const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+      const HISTORY_KEY = "notion_pomodoro_history_v1";
+
+      const elCard = document.getElementById("pomoCard");
+      const elProgress = document.getElementById("dialProgress");
+      const elDot = document.getElementById("dialDot");
+      const elDigits = document.getElementById("digits");
+      const elStatus = document.getElementById("statusBadge");
+      const elPct = document.getElementById("pctLabel");
+      const elBtnMain = document.getElementById("btnMain");
+      const elBtnFocus = document.getElementById("btnFocus");
+      const elBtnRest = document.getElementById("btnRest");
+      const elBtnSound = document.getElementById("btnSound");
+      const elBtnChart = document.getElementById("btnChart");
+      const elChartPanel = document.getElementById("chartPanel");
+      const elBars = document.getElementById("bars");
+      const elTodayTotal = document.getElementById("todayTotal");
+      const elConfetti = document.getElementById("confettiLayer");
+      const elTicks = document.getElementById("tickGroup");
+
+      // Draw 60 subtle dial ticks
+      for (let i = 0; i < 60; i++) {
+        const angle = (i * 6 * Math.PI) / 180;
+        const isMajor = i % 5 === 0;
+        const r1 = isMajor ? 82 : 84;
+        const r2 = 87;
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", String(90 + r1 * Math.cos(angle)));
+        line.setAttribute("y1", String(90 + r1 * Math.sin(angle)));
+        line.setAttribute("x2", String(90 + r2 * Math.cos(angle)));
+        line.setAttribute("y2", String(90 + r2 * Math.sin(angle)));
+        line.setAttribute("stroke", "currentColor");
+        line.setAttribute("stroke-opacity", isMajor ? "0.28" : "0.12");
+        line.setAttribute("stroke-width", isMajor ? "1.6" : "1");
+        line.setAttribute("stroke-linecap", "round");
+        elTicks.appendChild(line);
+      }
+
+      elProgress.style.strokeDasharray = `${CIRCUMFERENCE}`;
+
+      let mode = "focus"; // "focus" | "rest"
+      let durations = { focus: 25 * 60, rest: 5 * 60 };
+      let remainingMs = durations.focus * 1000;
+      let running = false;
+      let soundOn = true;
+      let lastTs = null;
+      let rafId = null;
+      let lastShownSec = -1;
+
+      function todayKey(offset = 0) {
+        const d = new Date();
+        d.setDate(d.getDate() + offset);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
+
+      function loadHistory() {
+        try {
+          return JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}");
+        } catch {
+          return {};
+        }
+      }
+
+      function addFocusSeconds(sec) {
+        const h = loadHistory();
+        const k = todayKey(0);
+        h[k] = (h[k] || 0) + sec;
+        try {
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
+        } catch {}
+        renderChart();
+      }
+
+      function renderChart() {
+        const h = loadHistory();
+        const days = [];
+        let maxSec = 60 * 25;
+        for (let i = -4; i <= 0; i++) {
+          const d = new Date();
+          d.setDate(d.getDate() + i);
+          const key = todayKey(i);
+          const sec = h[key] || 0;
+          if (sec > maxSec) maxSec = sec;
+          days.push({
+            label: i === 0 ? "Today" : `${d.getMonth() + 1}/${d.getDate()}`,
+            sec
+          });
+        }
+        const todayMin = Math.round((h[todayKey(0)] || 0) / 60);
+        elTodayTotal.textContent = todayMin >= 60
+          ? `${Math.floor(todayMin / 60)}h ${todayMin % 60}m`
+          : `${todayMin}m`;
+
+        elBars.innerHTML = "";
+        days.forEach((item) => {
+          const pct = item.sec > 0 ? Math.max(10, Math.round((item.sec / maxSec) * 100)) : 0;
+          const col = document.createElement("div");
+          col.className = "bar-col";
+          col.innerHTML = `
+            <div class="bar-track" title="${Math.round(item.sec / 60)}분">
+              <div class="bar-fill" style="height:${pct}%"></div>
+            </div>
+            <div class="bar-day">${item.label}</div>
+          `;
+          elBars.appendChild(col);
+        });
+      }
+
+      function playChime() {
+        if (!soundOn) return;
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          [523.25, 659.25, 783.99].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = freq;
+            const start = ctx.currentTime + idx * 0.12;
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.exponentialRampToValueAtTime(0.16, start + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.46);
+          });
+        } catch {}
+      }
+
+      function burstConfetti() {
+        const colors = ["#ff3b30", "#ff9500", "#34c759", "#007aff", "#af52de", "#ffcc00"];
+        elConfetti.innerHTML = "";
+        for (let i = 0; i < 22; i++) {
+          const s = document.createElement("div");
+          s.className = "spark";
+          const angle = (Math.PI * 2 * i) / 22 + (Math.random() - 0.5) * 0.3;
+          const dist = 60 + Math.random() * 80;
+          s.style.left = "50%";
+          s.style.top = "45%";
+          s.style.background = colors[i % colors.length];
+          s.style.setProperty("--tx", `${Math.cos(angle) * dist}px`);
+          s.style.setProperty("--ty", `${Math.sin(angle) * dist}px`);
+          elConfetti.appendChild(s);
+        }
+        setTimeout(() => { elConfetti.innerHTML = ""; }, 950);
+      }
+
+      function formatTime(totalSec) {
+        const s = Math.max(0, Math.ceil(totalSec));
+        const hrs = Math.floor(s / 3600);
+        const mins = Math.floor((s % 3600) / 60);
+        const secs = s % 60;
+        if (hrs > 0) {
+          return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        }
+        return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      }
+
+      function renderDial() {
+        const totalMs = durations[mode] * 1000;
+        const progress = totalMs > 0 ? Math.min(1, Math.max(0, 1 - remainingMs / totalMs)) : 0;
+        const offset = CIRCUMFERENCE * (1 - progress);
+        elProgress.style.strokeDashoffset = `${offset}`;
+
+        const angle = progress * Math.PI * 2;
+        elDot.setAttribute("cx", String(90 + RADIUS * Math.cos(angle)));
+        elDot.setAttribute("cy", String(90 + RADIUS * Math.sin(angle)));
+
+        const secCeil = Math.ceil(remainingMs / 1000);
+        if (secCeil !== lastShownSec) {
+          elDigits.textContent = formatTime(secCeil);
+          if (running) {
+            elDigits.classList.remove("tick-pop");
+            void elDigits.offsetWidth;
+            elDigits.classList.add("tick-pop");
+          }
+          lastShownSec = secCeil;
+        }
+
+        const pct = Math.round(progress * 100);
+        elPct.textContent = mode === "rest" ? `REST ${pct}%` : `${pct}%`;
+      }
+
+      function updateUIState() {
+        elCard.classList.toggle("is-rest", mode === "rest");
+        elCard.classList.toggle("is-running", running);
+        elBtnFocus.classList.toggle("active", mode === "focus");
+        elBtnRest.classList.toggle("active", mode === "rest");
+
+        if (running) {
+          elBtnMain.textContent = "PAUSE";
+          elStatus.textContent = mode === "focus" ? "FOCUSING" : "RESTING";
+        } else if (remainingMs < durations[mode] * 1000 && remainingMs > 0) {
+          elBtnMain.textContent = "RESUME";
+          elStatus.textContent = "PAUSED";
+        } else {
+          elBtnMain.textContent = "START";
+          elStatus.textContent = mode === "focus" ? "READY" : "BREAK";
+        }
+      }
+
+      function loop(ts) {
+        if (!running) return;
+        if (lastTs !== null) {
+          const dt = ts - lastTs;
+          remainingMs -= dt;
+          if (remainingMs <= 0) {
+            remainingMs = 0;
+            running = false;
+            renderDial();
+            updateUIState();
+            playChime();
+            burstConfetti();
+            elStatus.textContent = "COMPLETE!";
+            if (mode === "focus") {
+              addFocusSeconds(durations.focus);
+            }
+            return;
+          }
+        }
+        lastTs = ts;
+        renderDial();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function startOrPause() {
+        if (running) {
+          running = false;
+          lastTs = null;
+          if (rafId) cancelAnimationFrame(rafId);
+        } else {
+          if (remainingMs <= 0) {
+            remainingMs = durations[mode] * 1000;
+          }
+          running = true;
+          lastTs = null;
+          rafId = requestAnimationFrame(loop);
+        }
+        updateUIState();
+        renderDial();
+      }
+
+      function resetTimer() {
+        running = false;
+        lastTs = null;
+        if (rafId) cancelAnimationFrame(rafId);
+        remainingMs = durations[mode] * 1000;
+        lastShownSec = -1;
+        updateUIState();
+        renderDial();
+      }
+
+      function switchMode(nextMode) {
+        if (mode === nextMode) return;
+        mode = nextMode;
+        resetTimer();
+      }
+
+      elBtnMain.addEventListener("click", startOrPause);
+      document.getElementById("btnReset").addEventListener("click", resetTimer);
+      elBtnFocus.addEventListener("click", () => switchMode("focus"));
+      elBtnRest.addEventListener("click", () => switchMode("rest"));
+
+      elBtnSound.addEventListener("click", () => {
+        soundOn = !soundOn;
+        elBtnSound.textContent = soundOn ? "🔔" : "🔕";
+        elBtnSound.classList.toggle("active", soundOn);
+      });
+
+      elBtnChart.addEventListener("click", () => {
+        const open = elChartPanel.classList.toggle("open");
+        elBtnChart.classList.toggle("active", open);
+        if (open) renderChart();
+      });
+
+      document.querySelectorAll("#presetRow .preset-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          const min = parseInt(pill.dataset.min, 10);
+          durations[mode] = min * 60;
+          document.querySelectorAll("#presetRow .preset-pill").forEach((p) => p.classList.remove("active"));
+          pill.classList.add("active");
+          resetTimer();
+        });
+      });
+
+      elDigits.addEventListener("click", () => {
+        if (running) return;
+        const val = window.prompt("타이머 시간(분)을 입력하세요:", String(Math.round(durations[mode] / 60)));
+        const m = parseInt(val, 10);
+        if (Number.isFinite(m) && m > 0 && m <= 180) {
+          durations[mode] = m * 60;
+          document.querySelectorAll("#presetRow .preset-pill").forEach((p) => p.classList.remove("active"));
+          resetTimer();
+        }
+      });
+
+      renderChart();
+      updateUIState();
+      renderDial();
+    })();
+  </script>
+</body>
+</html>
