@@ -62,8 +62,13 @@
       -webkit-font-smoothing: antialiased;
     }
 
+    html.is-embed,
     body.is-embed {
+      background: transparent !important;
       background-color: transparent !important;
+    }
+
+    body.is-embed {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -611,6 +616,7 @@
       }
 
       if (isEmbed) {
+        document.documentElement.classList.add("is-embed");
         document.body.classList.add("is-embed");
       }
 
