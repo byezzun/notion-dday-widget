@@ -75,10 +75,14 @@
     .board-shell {
       position: relative;
       width: 100%;
-      min-height: 100vh;
-      padding: 12px 26px 26px 12px;
+      padding: 12px 28px 28px 12px;
       display: flex;
       flex-direction: column;
+    }
+
+    .grid-stage {
+      position: relative;
+      width: 100%;
     }
 
     .board-grid {
@@ -215,10 +219,10 @@
 
     /* ================= NOTION-STYLE + BARS ================= */
     .add-zone-right {
-      position: fixed;
-      top: 12px;
-      right: 4px;
-      bottom: 26px;
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: -24px;
       width: 24px;
       display: flex;
       align-items: center;
@@ -227,11 +231,11 @@
     }
 
     .add-zone-bottom {
-      position: fixed;
-      left: 12px;
-      right: 26px;
-      bottom: 4px;
-      height: 22px;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -24px;
+      height: 24px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -455,13 +459,15 @@
       <button id="copyGridUrlBtn" class="tool-pill" type="button">현재 그리드 URL 복사</button>
     </div>
 
-    <div id="boardGrid" class="board-grid"></div>
+    <div class="grid-stage">
+      <div id="boardGrid" class="board-grid"></div>
 
-    <div class="add-zone-right" title="오른쪽에 열 추가">
-      <button id="addColBtn" class="add-bar add-bar-right" type="button" aria-label="열 추가">+</button>
-    </div>
-    <div class="add-zone-bottom" title="아래쪽에 행 추가">
-      <button id="addRowBtn" class="add-bar add-bar-bottom" type="button" aria-label="행 추가">+</button>
+      <div class="add-zone-right" title="오른쪽에 열 추가">
+        <button id="addColBtn" class="add-bar add-bar-right" type="button" aria-label="열 추가">+</button>
+      </div>
+      <div class="add-zone-bottom" title="아래쪽에 행 추가">
+        <button id="addRowBtn" class="add-bar add-bar-bottom" type="button" aria-label="행 추가">+</button>
+      </div>
     </div>
   </div>
 
